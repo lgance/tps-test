@@ -1,0 +1,16 @@
+{
+  "name": "tps-tester",
+  "version": "1.0.0",
+  "description": "Simple TPS (Transactions Per Second) testing tool",
+  "main": "tps-test.js",
+  "scripts": {
+    "start": "node tps-test.js",
+    "test": "node tps-test.js --url=http://localhost:3000 --concurrent=10 --duration=30"
+  },
+  "dependencies": {
+    "axios": "^1.6.0"
+  },
+  "keywords": ["tps", "performance", "testing", "load"],
+  "author": "Your Name",
+  "license": "MIT"
+}
