@@ -13,10 +13,14 @@ class TPSTester {
       totalRequests: 0,
       successCount: 0,
       errorCount: 0,
-      responseTimes: [],
+      totalResponseTime: 0,
+      minResponseTime: Infinity,
+      maxResponseTime: 0,
       startTime: null,
       endTime: null,
-      errors: []
+      errors: [],
+      lastSecondRequests: 0,
+      lastSecondTime: Date.now()
     };
     
     this.isRunning = false;
@@ -43,7 +47,9 @@ class TPSTester {
       
       this.results.totalRequests++;
       this.results.successCount++;
-      this.results.responseTimes.push(responseTime);
+      this.results.totalResponseTime += responseTime;
+      this.results.minResponseTime = Math.min(this.results.minResponseTime, responseTime);
+      this.results.maxResponseTime = Math.max(this.results.maxResponseTime, responseTime);
       
       return { success: true, responseTime, status: response.status };
     } catch (error) {
@@ -72,9 +78,9 @@ class TPSTester {
   }
 
   calculateStats() {
-    const { responseTimes, startTime, endTime, totalRequests, successCount, errorCount } = this.results;
+    const { totalResponseTime, minResponseTime, maxResponseTime, startTime, endTime, totalRequests, successCount, errorCount } = this.results;
     
-    if (responseTimes.length === 0) {
+    if (totalRequests === 0) {
       return {
         tps: 0,
         avgResponseTime: 0,
@@ -84,17 +90,16 @@ class TPSTester {
       };
     }
     
-    const duration = (endTime - startTime) / 1000; // seconds
-    const tps = totalRequests / duration;
-    const avgResponseTime = responseTimes.reduce((a, b) => a + b, 0) / responseTimes.length;
-    const minResponseTime = Math.min(...responseTimes);
-    const maxResponseTime = Math.max(...responseTimes);
+    const currentTime = endTime || Date.now();
+    const duration = (currentTime - startTime) / 1000; // seconds
+    const tps = duration > 0 ? totalRequests / duration : 0;
+    const avgResponseTime = totalResponseTime / totalRequests;
     const successRate = (successCount / totalRequests) * 100;
     
     return {
       tps: parseFloat(tps.toFixed(2)),
       avgResponseTime: parseFloat(avgResponseTime.toFixed(2)),
-      minResponseTime,
+      minResponseTime: minResponseTime === Infinity ? 0 : minResponseTime,
       maxResponseTime,
       successRate: parseFloat(successRate.toFixed(2)),
       totalRequests,
@@ -105,7 +110,19 @@ class TPSTester {
   }
 
   printProgress(stats) {
-    process.stdout.write(`\r📊 TPS: ${stats.tps} | Requests: ${stats.totalRequests} | Success: ${stats.successCount} | Errors: ${stats.errorCount} | Avg Response: ${stats.avgResponseTime}ms`);
+    const now = Date.now();
+    const timeSinceLastSecond = (now - this.results.lastSecondTime) / 1000;
+    const currentTPS = timeSinceLastSecond > 0 
+      ? Math.round((this.results.totalRequests - this.results.lastSecondRequests) / timeSinceLastSecond)
+      : 0;
+    
+    // 1초마다 리셋
+    if (timeSinceLastSecond >= 1) {
+      this.results.lastSecondRequests = this.results.totalRequests;
+      this.results.lastSecondTime = now;
+    }
+    
+    process.stdout.write(`\r📊 현재 TPS: ${currentTPS} | 평균 TPS: ${stats.tps} | 총 요청: ${stats.totalRequests} | 성공: ${stats.successCount} | 실패: ${stats.errorCount} | 평균응답: ${stats.avgResponseTime}ms`);
   }
 
   async start() {
@@ -120,7 +137,6 @@ class TPSTester {
     
     const interval = setInterval(() => {
       const currentStats = this.calculateStats();
-      currentStats.endTime = Date.now();
       this.printProgress(currentStats);
     }, 1000);
     
